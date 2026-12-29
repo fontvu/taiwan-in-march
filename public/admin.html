@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Responses · Taiwan in March</title>
+<style>
+[hidden]{display:none!important}
+:root{--ink:#402623;--red:#ba202b;--line:#d8c3b1}
+*{box-sizing:border-box}
+body{margin:0;background:#f4ead9;color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:28px 18px 60px}
+.kicker{letter-spacing:.18em;font-size:11px;text-transform:uppercase;color:#8a6a5e;margin:0 0 6px}
+h1{font:700 30px/1.2 Georgia,serif;margin:0 0 8px;color:#8f1d27}
+.sub{margin:0 0 18px;color:#7a5a50}
+button{font:inherit;border:0;border-radius:999px;padding:9px 16px;min-height:40px;background:#f0e2cd;color:#6b3a2c;font-weight:600;cursor:pointer}
+button:hover{background:#e8d5ba}
+button.primary{background:#ba202b;color:#fff8e8}
+button.small{padding:4px 10px;min-height:30px;font-size:12px;border-radius:8px;background:#f3e4d2}
+input[type=password]{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fffaf0;min-width:240px}
+form#login{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.err{color:#a02020;min-height:20px;margin:6px 0 0;flex-basis:100%}
+#bar{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 18px}
+.totals{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}
+.totals span{background:#fffaf0;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-weight:600}
+.totals b{color:#8f1d27}
+.scroll{overflow-x:auto;background:#fffaf0;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:860px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #eadbc8;vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8a6a5e;background:#f9efe0;position:sticky;top:0}
+tr:last-child td{border-bottom:0}
+td.note{max-width:240px;white-space:pre-wrap;overflow-wrap:anywhere}
+td.nowrap{white-space:nowrap}
+.empty{padding:26px;text-align:center;color:#7a5a50}
+</style>
+</head>
+<body>
+<main>
+<p class="kicker">Private · Taiwan in March</p>
+<h1>Trip responses</h1>
+<p class="sub" id="sub">Enter the admin key to view responses.</p>
+<form id="login" autocomplete="off">
+<input id="key" type="password" placeholder="Admin key" aria-label="Admin key" required>
+<button type="submit" class="primary">View responses</button>
+</form>
+<p class="err" id="err" role="alert"></p>
+<div id="bar" hidden>
+<button id="reload" type="button">Reload</button>
+<button id="csv" type="button">Export CSV</button>
+<button id="out" type="button">Logout</button>
+</div>
+<section id="panel" hidden>
+<div class="totals" id="totals"></div>
+<div class="scroll">
+<table>
+<thead><tr><th>#</th><th>Sent at (local)</th><th>Name</th><th>Language</th><th>Votes</th><th>Related stop</th><th>Idea</th><th>Link</th><th>Actions</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+</section>
+</main>
+<script>
+(() => {
+  const KEY = 'taiwan-admin-key';
+  const API = '/api/responses';
+  const $ = id => document.getElementById(id);
+  let token = localStorage.getItem(KEY) || '';
+  let last = null;
+  let session = 0;
+
+  function login(message = '') {
+    session++;
+    token = '';
+    localStorage.removeItem(KEY);
+    last = null;
+    $('rows').replaceChildren();
+    $('totals').replaceChildren();
+    $('panel').hidden = true;
+    $('bar').hidden = true;
+    $('login').hidden = false;
+    $('sub').textContent = 'Enter the admin key to view responses.';
+    showErr(message);
+  }
+  function showErr(message) { $('err').textContent = message; }
+
+  async function api(path, options = {}) {
+    const active = session;
+    const response = await fetch(path, {...options, headers: {Authorization: 'Bearer ' + token, Accept: 'application/json'}});
+    if (active !== session) throw new Error('inactive');
+    if (response.status === 401) {
+      login('The admin key was not accepted.');
+      throw new Error('unauthorized');
+    }
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const data = await response.json();
+    if (active !== session) throw new Error('inactive');
+    return data;
+  }
+  function el(tag, cls, text) {
+    const element = document.createElement(tag);
+    if (cls) element.className = cls;
+    if (text != null) element.textContent = text;
+    return element;
+  }
+  function formatDate(iso) {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+  }
+  function render(data) {
+    last = data;
+    const t = data.totals;
+    const chips = $('totals');
+    chips.replaceChildren();
+    for (const [label, count] of [['Responses', t.responses], ['With an idea', t.withIdea], ['Yes votes', t.votesYes], ['No votes', t.votesNo]]) {
+      const chip = el('span', '', label + ' ');
+      chip.append(el('b', '', count));
+      chips.append(chip);
+    }
+    const body = $('rows');
+    body.replaceChildren();
+    if (!data.responses.length) {
+      const row = el('tr');
+      const cell = el('td', 'empty', 'No responses yet.');
+      cell.colSpan = 9;
+      row.append(cell);
+      body.append(row);
+      return;
+    }
+    for (const response of data.responses) {
+      const row = el('tr');
+      const votes = JSON.parse(response.votes_json).map(v => `${v.value.toUpperCase()} — ${v.title} (${v.context})`).join('\n');
+      row.append(el('td', 'nowrap', response.id), el('td', 'nowrap', formatDate(response.created_at)),
+        el('td', 'note', response.name), el('td', '', response.lang), el('td', 'note', votes),
+        el('td', 'note', response.destination), el('td', 'note', response.idea), el('td', 'note', response.idea_link));
+      const cell = el('td');
+      const remove = el('button', 'small', 'Delete');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Delete response ' + response.id);
+      remove.onclick = async () => {
+        if (!confirm('Delete response #' + response.id + '?')) return;
+        remove.disabled = true;
+        try {
+          await api(API + '?id=' + encodeURIComponent(response.id), {method: 'DELETE'});
+          await load();
+        } catch (error) {
+          if (error.message !== 'unauthorized' && error.message !== 'inactive') showErr('Could not delete this response.');
+        } finally {
+          remove.disabled = false;
+        }
+      };
+      cell.append(remove);
+      row.append(cell);
+      body.append(row);
+    }
+  }
+  function csvCell(value) {
+    let text = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+  function download() {
+    if (!last) return;
+    const lines = ['id,sent_at,name,lang,votes_text,destination,idea,idea_link'];
+    for (const r of last.responses) {
+      lines.push([r.id, r.created_at, r.name, r.lang, r.votes_text, r.destination, r.idea, r.idea_link].map(csvCell).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+    const href = URL.createObjectURL(blob);
+    const link = el('a');
+    link.href = href;
+    link.download = 'taiwan-responses.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+  async function load() {
+    showErr('');
+    try {
+      render(await api(API));
+      $('login').hidden = true;
+      $('bar').hidden = false;
+      $('panel').hidden = false;
+      $('sub').textContent = 'Responses from the trip atlas.';
+    } catch (error) {
+      if (error.message !== 'unauthorized' && error.message !== 'inactive') showErr('Could not load responses. Try again.');
+    }
+  }
+  $('login').onsubmit = event => {
+    event.preventDefault();
+    const value = $('key').value.trim();
+    if (!value) return;
+    session++;
+    token = value;
+    localStorage.setItem(KEY, token);
+    $('key').value = '';
+    load();
+  };
+  $('reload').onclick = load;
+  $('csv').onclick = download;
+  $('out').onclick = () => login();
+  if (token) load();
+})();
+</script>
+</body>
+</html>

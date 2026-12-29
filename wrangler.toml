@@ -1,0 +1,13 @@
+name = "taiwan-in-march"
+main = "worker.js"
+compatibility_date = "2026-12-13"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/admin", "/health"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "taiwan-responses"
+database_id = "90d4254e-5996-4b7e-a0c6-4964f0f0a5b4"
